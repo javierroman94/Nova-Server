@@ -19,3 +19,19 @@ Open http://127.0.0.1:8080/ after starting Nova Server. Enter the configured NOV
 
 ## Metrics and offline backups
 Authenticated GET /metrics reports resident memory in bytes and cumulative CPU seconds for the managed Linux process (not CPU percentage, TPS, or child processes). POST /backup creates a local archive in NOVA_BACKUPS (default /data/backups) only when the managed engine is stopped. Ensure no external process writes the world and verify graceful shutdown first. The backup directory must be writable, outside the world, and monitored for free space. No scheduled retention, restore endpoint or off-site copy is included. Test restoration separately before trusting backups.
+
+## Ecosistema NOVA PX
+
+| Proyecto | Función | Estado |
+|---|---|---|
+| [Nova PX Launcher](https://github.com/javierroman94/Nova-PX-Event-Launcher) | Eventos, perfiles, mods y acceso a servidores | Disponible; integración Core en revisión |
+| [Nova Client](https://github.com/javierroman94/Nova-Client) | Cliente Fabric y módulos HUD | Disponible; identificación Red Nova en revisión |
+| [Nova Server](https://github.com/javierroman94/Nova-Server) | Administración, panel web, métricas y respaldos | Alpha experimental |
+| [Nova Deploy](https://github.com/javierroman94/Nova-Deploy) | Instalación, integridad, actualizaciones y rollback | Alpha experimental |
+| [Nova Core](https://github.com/javierroman94/Nova-PX-Event-Launcher/pull/95) | Catálogo público de servidores mediante Cloudflare Workers | En revisión, sin despliegue de producción confirmado |
+
+La red de servidores oficiales todavía no está abierta a jugadores. Horizon es un motor externo, no desarrollado por NOVA PX; su ejecución real y la conexión multijugador siguen pendientes de validación. [Web de NOVA PX](https://novapx.pages.dev/).
+
+## Descargas y estado Alpha
+
+[v0.1.0-alpha](https://github.com/javierroman94/Nova-Server/releases/tag/v0.1.0-alpha): imagen Docker comprimida y archivo SHA256SUMS. Verifica ambos antes de cargar con `docker load -i container.tar.gz`. No incluye el motor Minecraft ni recursos del juego. No es un servidor listo para producción. Consulta [despliegue](docs/deployment.md) e [integración Horizon](docs/horizon.md). El modo Horizon tiene operaciones de escritura deshabilitadas mientras se valida el motor real.
