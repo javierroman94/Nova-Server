@@ -6,7 +6,7 @@ Experimental NOVA PX administration service for externally installed Minecraft s
 Run `python3 -m unittest discover -v` and `NOVA_TOKEN=<random-secret> python3 server.py`. The API binds to localhost by default. Use a TLS reverse proxy for remote access.
 
 ## API
-GET /health (liveness), GET /mods (Bearer token). Mods are inventoried, not executed or automatically downloaded. Engine lifecycle integration is pending.
+GET /health (liveness), GET /mods (Bearer token). Mods are inventoried, not executed or automatically downloaded. Authenticated GET /status and POST /start, /stop, /restart control an externally installed executable. Set NOVA_ENGINE to its absolute path and NOVA_WORLD to an existing writable working directory. Shutdown sends SIGTERM then SIGKILL after 15 seconds; verify engine-specific graceful shutdown before using real worlds. The API must not be exposed publicly without TLS and access controls.
 
 ## Licensing
 Original NOVA PX code; no distribution license granted yet. Verify upstream Horizon license at the exact revision before redistribution. No Mojang assets included.
