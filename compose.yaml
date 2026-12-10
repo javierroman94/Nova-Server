@@ -1,0 +1,22 @@
+services:
+  nova:
+    build: .
+    init: true
+    user: "65532:65532"
+    env_file: .env
+    environment:
+      NOVA_ENGINE: /data/current/server
+      NOVA_WORLD: /data/world
+      NOVA_MODS: /data/world/mods
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
