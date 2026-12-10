@@ -10,3 +10,6 @@ GET /health (liveness), GET /mods (Bearer token). Mods are inventoried, not exec
 
 ## Licensing
 Original NOVA PX code; no distribution license granted yet. Verify upstream Horizon license at the exact revision before redistribution. No Mojang assets included.
+
+## Offline mod staging
+Run `python3 mod_manager.py /path/to/staging trusted.hmod SHA256` with an independently verified digest. Files are not activated automatically; review compatibility, provenance and engine-specific permissions before moving into the live mods directory while the engine is stopped. A matching digest is not a safety guarantee.
