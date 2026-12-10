@@ -3,6 +3,8 @@ from pathlib import Path
 from supervisor import Supervisor
 from metrics import process_metrics
 from backup import snapshot
+from horizon_api import HorizonAPI
+import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 def inventory(root):
@@ -19,6 +21,10 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, {"status":"ok"})
         elif not authorized(self.headers.get("Authorization",""), self.server.token):
             self.reply(401, {"error":"unauthorized"})
+        elif getattr(self.server,"horizon",None) is not None:
+            if self.path in {"/status","/mods","/metrics","/players"}:
+                return self.horizon_request("GET")
+            return self.reply(404, {"error":"not found"})
         elif self.path == "/status":
             self.reply(200, self.server.engine.status())
         elif self.path == "/metrics":
@@ -31,6 +37,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not authorized(self.headers.get("Authorization",""), self.server.token):
             return self.reply(401, {"error":"unauthorized"})
+        if getattr(self.server,"horizon",None) is not None:
+            if self.path in {"/start","/stop","/restart"}:
+                return self.horizon_request("POST")
+            return self.reply(409, {"error":"use native Horizon tools for this operation"})
         if self.path == "/backup":
             with self.server.engine.lock:
                 if self.server.engine.status()["running"]:
@@ -49,6 +59,12 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, operation())
         except (OSError, TimeoutError):
             self.reply(503, {"error":"engine operation failed"})
+    def horizon_request(self, method):
+        try:
+            data=self.server.horizon.request(method,self.path.lstrip("/"))
+            return self.reply(200,data)
+        except (OSError,ValueError,TimeoutError):
+            return self.reply(503,{"error":"Horizon API unavailable"})
     def panel(self):
         assets={"/":("index.html","text/html"),"/panel.css":("panel.css","text/css"),
                 "/panel.js":("panel.js","application/javascript")}
@@ -80,9 +96,14 @@ if __name__ == "__main__":
         server.token=token
         server.mods=os.getenv("NOVA_MODS","mods")
         server.backups=os.getenv("NOVA_BACKUPS","/data/backups")
-        server.engine=Supervisor(os.getenv("NOVA_ENGINE","/data/current/server"),
+        mode=os.getenv("NOVA_MODE","generic")
+        if mode not in {"generic","horizon"}:
+            raise SystemExit("invalid NOVA_MODE")
+        server.horizon=HorizonAPI(os.environ["HORIZON_API_ADDRESS"],os.environ["HORIZON_API_TOKEN"]) if mode=="horizon" else None
+        server.engine=None if server.horizon else Supervisor(os.getenv("NOVA_ENGINE","/data/current/server"),
                                  os.getenv("NOVA_WORLD","/data/world"))
         try:
             server.serve_forever()
         finally:
-            server.engine.stop()
+            if server.engine is not None:
+                server.engine.stop()
