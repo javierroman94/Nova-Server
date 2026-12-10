@@ -6,7 +6,6 @@ on:
       - '.github/workflows/alpha-release.yml'
 permissions:
   contents: write
-  packages: write
 concurrency:
   group: alpha-release
   cancel-in-progress: false
@@ -17,24 +16,21 @@ jobs:
       - uses: actions/checkout@v4
       - name: Verify candidate
         run: python3 -m unittest discover -v
-      - name: Build and publish experimental container
+      - name: Build downloadable container
+        run: |
+          set -euo pipefail
+          image="${GITHUB_REPOSITORY,,}:v0.1.0-alpha"
+          docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$image" .
+          mkdir -p dist
+          docker save "$image" | gzip -n > dist/container.tar.gz
+          (cd dist && sha256sum container.tar.gz > SHA256SUMS)
+      - name: Create experimental prerelease with assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          image="ghcr.io/${GITHUB_REPOSITORY,,}"
-          version=v0.1.0-alpha
-          if gh release view "$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          if gh release view v0.1.0-alpha --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release already exists; refusing overwrite"
             exit 1
           fi
-          docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$image:$version" .
-          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker push "$image:$version"
-          docker logout ghcr.io
-      - name: Create experimental prerelease
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          gh release create v0.1.0-alpha --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "v0.1.0-alpha (experimental)" --notes-file CHANGELOG.md
+          gh release create v0.1.0-alpha dist/container.tar.gz dist/SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "v0.1.0-alpha (experimental)" --notes-file CHANGELOG.md
