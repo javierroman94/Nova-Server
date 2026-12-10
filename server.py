@@ -1,5 +1,6 @@
 import os, json, hmac
 from pathlib import Path
+from supervisor import Supervisor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 def inventory(root):
@@ -14,10 +15,24 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, {"status":"ok"})
         elif not authorized(self.headers.get("Authorization",""), self.server.token):
             self.reply(401, {"error":"unauthorized"})
+        elif self.path == "/status":
+            self.reply(200, self.server.engine.status())
         elif self.path == "/mods":
             self.reply(200, {"mods":inventory(self.server.mods)})
         else:
             self.reply(404, {"error":"not found"})
+    def do_POST(self):
+        if not authorized(self.headers.get("Authorization",""), self.server.token):
+            return self.reply(401, {"error":"unauthorized"})
+        operations={"/start":self.server.engine.start,"/stop":self.server.engine.stop,
+                    "/restart":self.server.engine.restart}
+        operation=operations.get(self.path)
+        if operation is None:
+            return self.reply(404, {"error":"not found"})
+        try:
+            self.reply(200, operation())
+        except (OSError, TimeoutError):
+            self.reply(503, {"error":"engine operation failed"})
     def reply(self, status, body):
         data=json.dumps(body).encode()
         self.send_response(status)
@@ -33,4 +48,9 @@ if __name__ == "__main__":
     with ThreadingHTTPServer((os.getenv("NOVA_BIND","127.0.0.1"), int(os.getenv("NOVA_PORT","8080"))), Handler) as server:
         server.token=token
         server.mods=os.getenv("NOVA_MODS","mods")
-        server.serve_forever()
+        server.engine=Supervisor(os.getenv("NOVA_ENGINE","/data/current/server"),
+                                 os.getenv("NOVA_WORLD","/data/world"))
+        try:
+            server.serve_forever()
+        finally:
+            server.engine.stop()
