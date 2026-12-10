@@ -1,0 +1,36 @@
+import os, json, hmac
+from pathlib import Path
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+def inventory(root):
+    return sorted(p.name for p in Path(root).glob("*.hmod") if p.is_file() and not p.is_symlink())
+
+def authorized(header, token):
+    return bool(token) and hmac.compare_digest(header.encode(), ("Bearer "+token).encode())
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/health":
+            self.reply(200, {"status":"ok"})
+        elif not authorized(self.headers.get("Authorization",""), self.server.token):
+            self.reply(401, {"error":"unauthorized"})
+        elif self.path == "/mods":
+            self.reply(200, {"mods":inventory(self.server.mods)})
+        else:
+            self.reply(404, {"error":"not found"})
+    def reply(self, status, body):
+        data=json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Type","application/json")
+        self.send_header("Content-Length",str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+if __name__ == "__main__":
+    token=os.environ["NOVA_TOKEN"]
+    if len(token)<32:
+        raise SystemExit("NOVA_TOKEN must contain at least 32 characters")
+    with ThreadingHTTPServer((os.getenv("NOVA_BIND","127.0.0.1"), int(os.getenv("NOVA_PORT","8080"))), Handler) as server:
+        server.token=token
+        server.mods=os.getenv("NOVA_MODS","mods")
+        server.serve_forever()
