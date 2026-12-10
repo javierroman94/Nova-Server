@@ -11,6 +11,8 @@ def authorized(header, token):
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path in {"/", "/panel.css", "/panel.js"}:
+            return self.panel()
         if self.path == "/health":
             self.reply(200, {"status":"ok"})
         elif not authorized(self.headers.get("Authorization",""), self.server.token):
@@ -33,10 +35,25 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, operation())
         except (OSError, TimeoutError):
             self.reply(503, {"error":"engine operation failed"})
+    def panel(self):
+        assets={"/":("index.html","text/html"),"/panel.css":("panel.css","text/css"),
+                "/panel.js":("panel.js","application/javascript")}
+        name,kind=assets[self.path]
+        data=(Path(__file__).parent/"web"/name).read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type",kind+"; charset=utf-8")
+        self.send_header("Content-Length",str(len(data)))
+        self.send_header("Cache-Control","no-store")
+        self.send_header("X-Content-Type-Options","nosniff")
+        self.send_header("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+        self.end_headers()
+        self.wfile.write(data)
     def reply(self, status, body):
         data=json.dumps(body).encode()
         self.send_response(status)
         self.send_header("Content-Type","application/json")
+        self.send_header("Cache-Control","no-store")
+        self.send_header("X-Content-Type-Options","nosniff")
         self.send_header("Content-Length",str(len(data)))
         self.end_headers()
         self.wfile.write(data)
