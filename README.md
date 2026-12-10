@@ -16,3 +16,6 @@ Run `python3 mod_manager.py /path/to/staging trusted.hmod SHA256` with an indepe
 
 ## Web administration
 Open http://127.0.0.1:8080/ after starting Nova Server. Enter the configured NOVA_TOKEN. The panel controls the generic process supervisor, not the separate Horizon adapter. Use only on a trusted local connection or behind a secured TLS proxy. Do not expose the experimental API directly to the internet.
+
+## Metrics and offline backups
+Authenticated GET /metrics reports resident memory in bytes and cumulative CPU seconds for the managed Linux process (not CPU percentage, TPS, or child processes). POST /backup creates a local archive in NOVA_BACKUPS (default /data/backups) only when the managed engine is stopped. Ensure no external process writes the world and verify graceful shutdown first. The backup directory must be writable, outside the world, and monitored for free space. No scheduled retention, restore endpoint or off-site copy is included. Test restoration separately before trusting backups.
