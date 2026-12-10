@@ -21,6 +21,11 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, {"status":"ok"})
         elif not authorized(self.headers.get("Authorization",""), self.server.token):
             self.reply(401, {"error":"unauthorized"})
+        elif self.path == "/capabilities":
+            native=getattr(self.server,"horizon",None) is not None
+            self.reply(200, {"mode":"horizon" if native else "generic",
+                             "actions":[] if native else ["start","stop","restart","backup"],
+                             "players":native})
         elif getattr(self.server,"horizon",None) is not None:
             if self.path in {"/status","/mods","/metrics","/players"}:
                 return self.horizon_request("GET")
@@ -38,8 +43,7 @@ class Handler(BaseHTTPRequestHandler):
         if not authorized(self.headers.get("Authorization",""), self.server.token):
             return self.reply(401, {"error":"unauthorized"})
         if getattr(self.server,"horizon",None) is not None:
-            if self.path in {"/start","/stop","/restart"}:
-                return self.horizon_request("POST")
+            # Native mutation routes remain disabled until verified against a real engine.
             return self.reply(409, {"error":"use native Horizon tools for this operation"})
         if self.path == "/backup":
             with self.server.engine.lock:
