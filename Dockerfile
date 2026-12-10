@@ -1,6 +1,6 @@
 FROM python:3.12-slim
 WORKDIR /app
-COPY server.py .
+COPY server.py supervisor.py .
 USER 65532:65532
 ENV NOVA_BIND=0.0.0.0
 EXPOSE 8080
