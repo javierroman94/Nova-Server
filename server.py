@@ -1,6 +1,8 @@
 import os, json, hmac
 from pathlib import Path
 from supervisor import Supervisor
+from metrics import process_metrics
+from backup import snapshot
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 def inventory(root):
@@ -19,6 +21,9 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(401, {"error":"unauthorized"})
         elif self.path == "/status":
             self.reply(200, self.server.engine.status())
+        elif self.path == "/metrics":
+            with self.server.engine.lock:
+                self.reply(200, process_metrics(self.server.engine.status()["pid"]))
         elif self.path == "/mods":
             self.reply(200, {"mods":inventory(self.server.mods)})
         else:
@@ -26,6 +31,15 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not authorized(self.headers.get("Authorization",""), self.server.token):
             return self.reply(401, {"error":"unauthorized"})
+        if self.path == "/backup":
+            with self.server.engine.lock:
+                if self.server.engine.status()["running"]:
+                    return self.reply(409, {"error":"stop engine before backup"})
+                try:
+                    path=snapshot(self.server.engine.workdir,self.server.backups)
+                    return self.reply(201, {"archive":path.name})
+                except (OSError,ValueError):
+                    return self.reply(503, {"error":"backup failed"})
         operations={"/start":self.server.engine.start,"/stop":self.server.engine.stop,
                     "/restart":self.server.engine.restart}
         operation=operations.get(self.path)
@@ -65,6 +79,7 @@ if __name__ == "__main__":
     with ThreadingHTTPServer((os.getenv("NOVA_BIND","127.0.0.1"), int(os.getenv("NOVA_PORT","8080"))), Handler) as server:
         server.token=token
         server.mods=os.getenv("NOVA_MODS","mods")
+        server.backups=os.getenv("NOVA_BACKUPS","/data/backups")
         server.engine=Supervisor(os.getenv("NOVA_ENGINE","/data/current/server"),
                                  os.getenv("NOVA_WORLD","/data/world"))
         try:
