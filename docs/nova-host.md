@@ -25,11 +25,30 @@ The server runs in the foreground. Use the Minecraft console to allow players (`
 
 Default settings: loopback-only, official online authentication, whitelist enabled, RCON and query disabled. The CLI validates these settings and JAR integrity again before starting. No public port, tunnel, firewall rule, or router modification is performed. Local Minecraft clients can use 127.0.0.1 and the chosen port after the server starts. Use distinct ports for simultaneous instances.
 
+## Local administration panel
+
+After creating an instance and independently reviewing the EULA, configure these variables in your own local shell:
+
+```sh
+export NOVA_MODE=host
+export NOVA_HOST_ROOT="$HOME/nova-host"
+export NOVA_HOST_NAME=friends
+export NOVA_HOST_JAVA=/absolute/path/to/java
+export NOVA_BIND=127.0.0.1
+export NOVA_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+python3 server.py
+```
+
+Use your generated token in the panel at http://127.0.0.1:8080/. Do not share the token or proxy the admin panel. Host mode rejects non-loopback binding. One selected instance per panel; choose a separate management port for another instance. Start, Stop and Restart are available, together with a bounded read-only console and existing Linux process metrics. The log may contain player data; keep it local. Stop sends Minecraft's stop command and waits up to 30 seconds; on timeout the process and marker remain and the operator must investigate. No arbitrary console commands, player edits, host-mode backups, automatic restart or public tunnels yet. For initial whitelist setup use the original foreground console before starting the panel. Do not run both simultaneously.
+
+The test suite includes a synthetic real JVM program (if a JDK is installed), including authenticated HTTP start/stop, console output and exit status. It does not run Minecraft or accept its EULA.
+
 ## Roadmap and release gates
 
 - [x] Local instance directory, verified JAR copy, safe launch arguments, manual EULA, foreground console, basic unit tests.
 - [ ] Validate real Vanilla/Paper startup on Windows and Linux; confirm clean world saving and restart.
-- [ ] Integrate process lifecycle, metrics and logs with the existing authenticated Nova Server panel; graceful stop and crash recovery.
+- [x] Single-instance authenticated local panel with start, graceful stop, restart, bounded logs and existing Linux process metrics.
+- [ ] Validate graceful world saving, crash recovery and multi-instance management with real Minecraft.
 - [ ] Version catalog plus official metadata and provenance checks; resolve compatible Java runtime; add Fabric/NeoForge separately.
 - [ ] Launcher UI: local instance list, creation wizard, console, mods and player controls with original NOVA styling.
 - [ ] Opt-in Nova Connect: assess Playit.gg agent terms, trust and licensing; user explicitly chooses public exposure. Do not proxy administration APIs. Keep online-mode and whitelist enabled; allow revocation and expose tunnel state.
@@ -37,7 +56,7 @@ Default settings: loopback-only, official online authentication, whitelist enabl
 - [ ] Nova Deploy integration for remote Docker/Pterodactyl/Calagopus, with separate machine boundaries and credentials.
 - [ ] Consider Android, client optimizations and optional store as separate projects only after desktop host reliability.
 
-No hosted infrastructure, production deployment, Playit integration or launcher UI in this MVP. The unit tests use fixtures and a mocked subprocess, not a real Minecraft server. Engine support is not yet certified.
+No hosted infrastructure, production deployment, Playit integration or launcher UI in this MVP. Tests use synthetic fixtures and real child processes including a synthetic JVM JAR where available, not a real Minecraft server. Engine support is not yet certified.
 
 ## References
 
