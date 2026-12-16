@@ -1,6 +1,7 @@
 import os, json, hmac
 from pathlib import Path
 from supervisor import Supervisor
+from host_runtime import HostRuntime
 from metrics import process_metrics
 from backup import snapshot
 from horizon_api import HorizonAPI
@@ -23,20 +24,32 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(401, {"error":"unauthorized"})
         elif self.path == "/capabilities":
             native=getattr(self.server,"horizon",None) is not None
-            self.reply(200, {"mode":"horizon" if native else "generic",
-                             "actions":[] if native else ["start","stop","restart","backup"],
-                             "players":native})
+            host=getattr(self.server,"host",False)
+            self.reply(200, {"mode":"horizon" if native else ("host" if host else "generic"),
+                             "actions":[] if native else (["start","stop","restart"] if host else ["start","stop","restart","backup"]),
+                             "players":native, **({"logs":True} if host else {})})
         elif getattr(self.server,"horizon",None) is not None:
             if self.path in {"/status","/mods","/metrics","/players"}:
                 return self.horizon_request("GET")
             return self.reply(404, {"error":"not found"})
         elif self.path == "/status":
             self.reply(200, self.server.engine.status())
+        elif self.path == "/logs" and getattr(self.server,"host",False):
+            self.reply(200, self.server.engine.logs())
         elif self.path == "/metrics":
             with self.server.engine.lock:
                 self.reply(200, process_metrics(self.server.engine.status()["pid"]))
         elif self.path == "/mods":
-            self.reply(200, {"mods":inventory(self.server.mods)})
+            if getattr(self.server,"host",False):
+                root=self.server.engine.workdir
+                items=[]
+                for folder in ("mods","plugins"):
+                    directory=root/folder
+                    if directory.is_dir() and not directory.is_symlink():
+                        items.extend(folder+"/"+f.name for f in directory.glob("*.jar") if f.is_file() and not f.is_symlink())
+                self.reply(200, {"mods":sorted(items)})
+            else:
+                self.reply(200, {"mods":inventory(self.server.mods)})
         else:
             self.reply(404, {"error":"not found"})
     def do_POST(self):
@@ -46,6 +59,8 @@ class Handler(BaseHTTPRequestHandler):
             # Native mutation routes remain disabled until verified against a real engine.
             return self.reply(409, {"error":"use native Horizon tools for this operation"})
         if self.path == "/backup":
+            if getattr(self.server,"host",False):
+                return self.reply(409, {"error":"local host backups not yet enabled"})
             with self.server.engine.lock:
                 if self.server.engine.status()["running"]:
                     return self.reply(409, {"error":"stop engine before backup"})
@@ -61,7 +76,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(404, {"error":"not found"})
         try:
             self.reply(200, operation())
-        except (OSError, TimeoutError):
+        except (OSError, TimeoutError, ValueError, TypeError):
             self.reply(503, {"error":"engine operation failed"})
     def horizon_request(self, method):
         try:
@@ -96,16 +111,24 @@ if __name__ == "__main__":
     token=os.environ["NOVA_TOKEN"]
     if len(token)<32:
         raise SystemExit("NOVA_TOKEN must contain at least 32 characters")
-    with ThreadingHTTPServer((os.getenv("NOVA_BIND","127.0.0.1"), int(os.getenv("NOVA_PORT","8080"))), Handler) as server:
+    mode=os.getenv("NOVA_MODE","generic")
+    bind=os.getenv("NOVA_BIND","127.0.0.1")
+    if mode not in {"generic","horizon","host"}:
+        raise SystemExit("invalid NOVA_MODE")
+    if mode=="host" and bind!="127.0.0.1":
+        raise SystemExit("Nova Host administration requires loopback")
+    with ThreadingHTTPServer((bind, int(os.getenv("NOVA_PORT","8080"))), Handler) as server:
         server.token=token
         server.mods=os.getenv("NOVA_MODS","mods")
         server.backups=os.getenv("NOVA_BACKUPS","/data/backups")
-        mode=os.getenv("NOVA_MODE","generic")
-        if mode not in {"generic","horizon"}:
-            raise SystemExit("invalid NOVA_MODE")
+        server.host=mode=="host"
         server.horizon=HorizonAPI(os.environ["HORIZON_API_ADDRESS"],os.environ["HORIZON_API_TOKEN"]) if mode=="horizon" else None
-        server.engine=None if server.horizon else Supervisor(os.getenv("NOVA_ENGINE","/data/current/server"),
-                                 os.getenv("NOVA_WORLD","/data/world"))
+        if server.host:
+            server.engine=HostRuntime(os.environ["NOVA_HOST_ROOT"],os.environ["NOVA_HOST_NAME"],os.environ["NOVA_HOST_JAVA"])
+            server.mods=server.engine.workdir / "mods"
+        else:
+            server.engine=None if server.horizon else Supervisor(os.getenv("NOVA_ENGINE","/data/current/server"),
+                                     os.getenv("NOVA_WORLD","/data/world"))
         try:
             server.serve_forever()
         finally:

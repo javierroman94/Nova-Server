@@ -35,3 +35,7 @@ La red de servidores oficiales todavía no está abierta a jugadores. Horizon es
 ## Descargas y estado Alpha
 
 [v0.1.0-alpha](https://github.com/javierroman94/Nova-Server/releases/tag/v0.1.0-alpha): imagen Docker comprimida y archivo SHA256SUMS. Verifica ambos antes de cargar con `docker load -i container.tar.gz`. No incluye el motor Minecraft ni recursos del juego. No es un servidor listo para producción. Consulta [despliegue](docs/deployment.md) e [integración Horizon](docs/horizon.md). El modo Horizon tiene operaciones de escritura deshabilitadas mientras se valida el motor real.
+
+## Nova Host (experimental local hosting)
+
+The local Java server CLI creates separate instances from a trusted local JAR and verifies its SHA-256 before launch. No public network exposure or automatic EULA acceptance. See [Nova Host quick start and roadmap](docs/nova-host.md). Real-engine smoke tests and launcher/panel integration remain pending.
