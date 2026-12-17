@@ -1,5 +1,5 @@
 """Offline world snapshots. Run only with exclusive access to stopped world."""
-import os, tarfile, tempfile, stat
+import os, tarfile, tempfile
 from pathlib import Path
 from datetime import datetime, timezone
 

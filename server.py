@@ -1,19 +1,39 @@
-import os, json, hmac
+import os, json, hmac, signal, sys
 from pathlib import Path
 from supervisor import Supervisor
 from metrics import process_metrics
 from backup import snapshot
 from horizon_api import HorizonAPI
-import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+MOD_SUFFIXES={".hmod",".jar"}
+
 def inventory(root):
-    return sorted(p.name for p in Path(root).glob("*.hmod") if p.is_file() and not p.is_symlink())
+    """Mods instalados: .hmod (Horizon) y .jar (servidores Java)."""
+    try:
+        return sorted(p.name for p in Path(root).iterdir()
+                      if p.suffix in MOD_SUFFIXES and p.is_file() and not p.is_symlink())
+    except (FileNotFoundError,NotADirectoryError):
+        return []
+
+def setting(name, default=None):
+    """Lee TSACHI_<name>; acepta NOVA_<name> durante la transición."""
+    for prefix in ("TSACHI_","NOVA_"):
+        value=os.environ.get(prefix+name)
+        if value:
+            return value
+    return default
+
+def stop_on_signal(signum, _frame):
+    # Sin esto, «docker stop» mata Python sin pasar por finally y el motor
+    # se cierra de golpe, sin guardar el mundo.
+    raise SystemExit(0)
 
 def authorized(header, token):
     return bool(token) and hmac.compare_digest(header.encode(), ("Bearer "+token).encode())
 
 class Handler(BaseHTTPRequestHandler):
+    timeout=15  # corta conexiones que nunca terminan de enviar la petición
     def do_GET(self):
         if self.path in {"/", "/panel.css", "/panel.js"}:
             return self.panel()
@@ -92,22 +112,33 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-if __name__ == "__main__":
-    token=os.environ["NOVA_TOKEN"]
+def main():
+    token=setting("TOKEN","")
     if len(token)<32:
-        raise SystemExit("NOVA_TOKEN must contain at least 32 characters")
-    with ThreadingHTTPServer((os.getenv("NOVA_BIND","127.0.0.1"), int(os.getenv("NOVA_PORT","8080"))), Handler) as server:
+        raise SystemExit("TSACHI_TOKEN must contain at least 32 characters")
+    mode=setting("MODE","generic")
+    if mode not in {"generic","horizon"}:
+        raise SystemExit("invalid TSACHI_MODE")
+    try:
+        port=int(setting("PORT","8080"))
+        stop_timeout=float(setting("STOP_TIMEOUT","25"))
+    except ValueError:
+        raise SystemExit("TSACHI_PORT and TSACHI_STOP_TIMEOUT must be numbers") from None
+    signal.signal(signal.SIGTERM,stop_on_signal)
+    with ThreadingHTTPServer((setting("BIND","127.0.0.1"), port), Handler) as server:
         server.token=token
-        server.mods=os.getenv("NOVA_MODS","mods")
-        server.backups=os.getenv("NOVA_BACKUPS","/data/backups")
-        mode=os.getenv("NOVA_MODE","generic")
-        if mode not in {"generic","horizon"}:
-            raise SystemExit("invalid NOVA_MODE")
+        server.mods=setting("MODS","mods")
+        server.backups=setting("BACKUPS","/data/backups")
         server.horizon=HorizonAPI(os.environ["HORIZON_API_ADDRESS"],os.environ["HORIZON_API_TOKEN"]) if mode=="horizon" else None
-        server.engine=None if server.horizon else Supervisor(os.getenv("NOVA_ENGINE","/data/current/server"),
-                                 os.getenv("NOVA_WORLD","/data/world"))
+        server.engine=None if server.horizon else Supervisor(setting("ENGINE","/data/current/server"),
+                                 setting("WORLD","/data/world"),stop_timeout)
         try:
             server.serve_forever()
+        except KeyboardInterrupt:
+            pass
         finally:
             if server.engine is not None:
                 server.engine.stop()
+
+if __name__ == "__main__":
+    sys.exit(main())

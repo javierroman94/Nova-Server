@@ -1,17 +1,20 @@
-import subprocess, threading, os
+import subprocess, threading
 from pathlib import Path
 
 class Supervisor:
-    def __init__(self, executable, workdir):
+    def __init__(self, executable, workdir, stop_timeout=25):
         self.executable=Path(executable).absolute()
         self.workdir=Path(workdir).absolute()
         self.lock=threading.RLock()
         self.process=None
+        # Tiempo para que el motor guarde el mundo antes de forzar el cierre.
+        self.stop_timeout=stop_timeout
     def status(self):
         with self.lock:
             p=self.process
-            return {"running":p is not None and p.poll() is None,
-                    "pid":p.pid if p is not None and p.poll() is None else None}
+            code=p.poll() if p is not None else None
+            running=p is not None and code is None
+            return {"running":running,"pid":p.pid if running else None,"exit_code":code}
     def start(self):
         with self.lock:
             if self.status()["running"]:
@@ -24,7 +27,7 @@ class Supervisor:
             if self.status()["running"]:
                 self.process.terminate()
                 try:
-                    self.process.wait(timeout=15)
+                    self.process.wait(timeout=self.stop_timeout)
                 except subprocess.TimeoutExpired:
                     self.process.kill()
                     self.process.wait(timeout=5)
