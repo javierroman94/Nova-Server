@@ -11,7 +11,7 @@ class PanelTests(unittest.TestCase):
             base="http://127.0.0.1:"+str(server.server_port)
             try:
                 with urllib.request.urlopen(base+"/",timeout=5) as response:
-                    self.assertIn(b"Nova Server",response.read())
+                    self.assertIn("TSÁCHI Server".encode(),response.read())
                     self.assertIn("frame-ancestors 'none'",response.headers["Content-Security-Policy"])
                 with urllib.request.urlopen(base+"/panel.js",timeout=5) as response:
                     self.assertIn("javascript",response.headers["Content-Type"])
