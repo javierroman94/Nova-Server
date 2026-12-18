@@ -20,7 +20,17 @@ Run `python3 mod_manager.py /path/to/staging trusted.hmod SHA256` with an indepe
 Open http://127.0.0.1:8080/ after starting TSÁCHI Server. Enter the configured TSACHI_TOKEN. The panel controls the generic process supervisor, not the separate Horizon adapter. Use only on a trusted local connection or behind a secured TLS proxy. Do not expose the experimental API directly to the internet.
 
 ## Metrics and offline backups
-Authenticated GET /metrics reports resident memory in bytes and cumulative CPU seconds for the managed Linux process (not CPU percentage, TPS, or child processes). POST /backup creates a local archive in TSACHI_BACKUPS (default /data/backups) only when the managed engine is stopped. Ensure no external process writes the world and verify graceful shutdown first. The backup directory must be writable, outside the world, and monitored for free space. No scheduled retention, restore endpoint or off-site copy is included. Test restoration separately before trusting backups.
+Authenticated GET /metrics reports resident memory in bytes and cumulative CPU seconds for the managed Linux process (not CPU percentage, TPS, or child processes). POST /backup creates a local archive in TSACHI_BACKUPS (default /data/backups) only when the managed engine is stopped. Ensure no external process writes the world and verify graceful shutdown first. The backup directory must be writable, outside the world, and monitored for free space. No scheduled retention, remote restore endpoint or off-site copy is included.
+
+### Offline restore (new directory only)
+
+Stop the managed engine and ensure no external process uses the destination. Verify the snapshot came from a trusted source, then run:
+
+```sh
+python3 restore.py /data/backups/world-EXAMPLE.tar.gz /data/recovered-world
+```
+
+The destination must not exist, must be outside the active world and backup directory, and its parent must be operator-controlled. Run as the account that will read the recovery (UID 65532 in the container, or arrange ownership/permissions on the host); recovered directories are private (0700). The tool checks gzip integrity and tar end blocks, and rejects unsafe paths, special files, links, duplicate members and excessive declared extraction size/member counts (defaults: 64 GiB and 100,000). Limits can be adjusted with `--max-bytes` and `--max-members`. It restores only to a separate directory, never switches the active world, and removes the new directory on ordinary extraction failure. A forced process kill or power loss can leave a partial directory: do not start an engine from it. Inspect the recovered files and validate them in an isolated server before manually switching worlds. This is not yet a real Minecraft world recovery certification.
 
 ## Ecosistema TSÁCHI
 
